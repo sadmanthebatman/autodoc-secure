@@ -7,7 +7,9 @@ import type { Role, User } from './types';
 export type { Role };
 
 /** What the server asks for after the password: a code, or first setting up an authenticator app. */
-export type SecondStep = { step: 'code' } | { step: 'setup'; secret: string; qrCode: string };
+export type SecondStep =
+  | { step: 'code'; account: string }
+  | { step: 'setup'; account: string; entry: string; secret: string; qrCode: string };
 
 interface RoleState {
   user: User | null;

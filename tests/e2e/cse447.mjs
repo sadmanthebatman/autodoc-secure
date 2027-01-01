@@ -82,18 +82,40 @@ test('sign-in needs the password and a fresh code', async () => {
   const again = new Browser();
   again.secret = customer.secret;
   await again.fails(401, 'POST', '/api/auth/login', { email: customer.email, password: 'wrong' });
-  assert.deepEqual(await again.ok('POST', '/api/auth/login', { email: customer.email, password: 'password-123' }), { step: 'code' });
+  assert.deepEqual(await again.ok('POST', '/api/auth/login', { email: customer.email, password: 'password-123' }), { step: 'code', account: customer.email });
   const usedCode = again.code();
   const wrong = usedCode === '000000' ? '111111' : '000000';
   await again.fails(401, 'POST', '/api/auth/verify', { code: wrong });
   const before = again.cookie;
-  await again.ok('POST', '/api/auth/verify', { code: again.code(1) });
+  const accepted = again.code(1); // kept, because the clock may move to the next code during this test
+  await again.ok('POST', '/api/auth/verify', { code: accepted });
   assert.notEqual(again.cookie, before, 'the session token changes after the second step');
   assert.match(again.lastSetCookie, /HttpOnly/i);
   assert.match(again.lastSetCookie, /SameSite=strict/i);
   const replay = new Browser();
   await replay.ok('POST', '/api/auth/login', { email: customer.email, password: 'password-123' });
-  await replay.fails(401, 'POST', '/api/auth/verify', { code: again.code(1) });
+  assert.match(await replay.fails(401, 'POST', '/api/auth/verify', { code: accepted }), /already used|Wrong code/);
+});
+
+test('an interrupted setup keeps its key, and wrong codes are explained', async () => {
+  const browser = new Browser();
+  const login = { email: `setup.${randomBytes(4).toString('hex')}@example.com`, password: 'password-123' };
+  const first = await browser.ok('POST', '/api/auth/register', { ...login, name: 'Setup Test', role: 'customer' });
+  const reloaded = new Browser();
+  const second = await reloaded.ok('POST', '/api/auth/login', login);
+  assert.equal(second.secret, first.secret, 'the entry added before the reload still works');
+  assert.equal(second.entry, first.entry);
+  reloaded.secret = totp.generateTotpSecret(); // an entry for some other key
+  const tag = first.entry.slice(-4);
+  assert.match(await reloaded.fails(401, 'POST', '/api/auth/verify', { code: reloaded.code() }), new RegExp(`ending in ${tag}|clock`));
+  reloaded.secret = first.secret;
+  assert.match(await reloaded.fails(401, 'POST', '/api/auth/verify', { code: reloaded.code(20) }), /10 minute\(s\) ahead/);
+  const code = reloaded.code();
+  await reloaded.ok('POST', '/api/auth/verify', { code });
+  const later = new Browser();
+  await later.ok('POST', '/api/auth/login', login);
+  // once two-step login is on, a wrong clock is no longer revealed
+  assert.match(await later.fails(401, 'POST', '/api/auth/verify', { code: reloaded.code(20) }), /^Wrong code\. Use the entry for/);
 });
 
 test('five wrong passwords lock the account', async () => {
@@ -307,4 +329,53 @@ test('suspending a user ends the session, and lost phones can be replaced', asyn
   await admin.ok('POST', '/api/admin/users/reset-2fa', { userId: rival.user.id });
   await rival.fails(401, 'GET', '/api/auth/me');
   assert.equal((await rival.ok('POST', '/api/auth/login', { email: rival.email, password: 'password-123' })).step, 'setup');
+});
+
+test('sample data is encrypted, usable and removed completely', async () => {
+  const url = '/api/admin/sample-data';
+  for (const method of ['GET', 'POST', 'DELETE']) {
+    await customer.fails(403, method, url);
+    await new Browser().fails(401, method, url);
+  }
+  const { rows: tables } = await db.query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('sessions', 'login_attempts')`);
+  const counts = async () => Object.fromEntries(await Promise.all(tables.map(async ({ tablename }) =>
+    [tablename, (await db.query(`SELECT count(*)::int AS n FROM "${tablename}"`)).rows[0].n])));
+  const before = await counts();
+
+  const loaded = await admin.ok('POST', url);
+  await admin.fails(409, 'POST', url);
+  assert.equal((await admin.ok('GET', url)).users, loaded.accounts.length);
+  const { rows: hashes } = await db.query(`SELECT DISTINCT password_hash FROM users WHERE id LIKE 'sample-%'`);
+  assert.equal(hashes.length, loaded.accounts.length, 'every password has its own salt');
+  const dump = await dumpDatabase();
+  for (const word of ['Nusrat', 'Shapla', 'DEMO-GA', 'traffic lights', 'jump start', 'demo.example.com', loaded.password]) {
+    assert.ok(!dump.includes(word), `found "${word}" in the database`);
+  }
+
+  const signIn = async (email) => {
+    const browser = new Browser();
+    browser.secret = (await browser.ok('POST', '/api/auth/login', { email, password: loaded.password })).secret;
+    await browser.ok('POST', '/api/auth/verify', { code: browser.code() });
+    return browser;
+  };
+  const owner = await signIn('shapla@demo.example.com');
+  const jobs = await owner.ok('GET', '/api/bookings');
+  assert.deepEqual(jobs.map((job) => job.status).sort(), ['accepted', 'completed', 'completed', 'customer_approved', 'pending']);
+  assert.equal((await owner.ok('GET', '/api/garage-owner/applications')).length, 1);
+  assert.equal((await owner.ok('GET', '/api/garage/analytics')).averageRating, 5);
+  await owner.ok('PUT', `/api/bookings/${jobs.find((job) => job.status === 'pending').id}`, { status: 'accepted' });
+
+  const driver = await signIn('nusrat@demo.example.com');
+  const vehicles = await driver.ok('GET', '/api/vehicles');
+  assert.equal(vehicles.length, 2);
+  assert.equal(vehicles.flatMap((vehicle) => vehicle.reminders).length, 1);
+  const done = (await driver.ok('GET', '/api/bookings')).find((job) => job.status === 'completed');
+  assert.ok((await driver.ok('GET', `/api/bookings/${done.id}/invoice`)).total > 0);
+  // records created while using a sample account must disappear too
+  await driver.ok('POST', '/api/requests', { vehicleId: vehicles[0].id, title: 'Live', description: 'Live', category: 'Other', location: 'Dhaka', photos: [PHOTO] });
+
+  await admin.ok('DELETE', url);
+  assert.deepEqual(await counts(), before);
+  await driver.fails(401, 'GET', '/api/auth/me');
+  assert.equal((await customer.ok('GET', `/api/requests/${request.id}`)).title, 'Loud brake noise');
 });

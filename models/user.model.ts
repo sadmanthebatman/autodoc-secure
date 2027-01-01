@@ -74,17 +74,21 @@ export const UserModel = {
   },
 
   /** Returns null when the email is already registered. */
-  async create(data: { name: string; email: string; phone?: string; passwordHash: string; role: Role }) {
+  async create(
+    data: { name: string; email: string; phone?: string; passwordHash: string; role: Role },
+    id = newId('user'),
+    createdAt?: Date
+  ) {
     const { cipher } = await security();
-    const id = newId('user');
     const row = {
       id, email_index: cipher.emailIndex(data.email), role: data.role, status: 'active',
       password_hash: data.passwordHash, totp_enabled: false,
     };
     const [created] = await sql`
-      INSERT INTO users (id, email_index, name, email, phone, password_hash, role, status, account_mac)
+      INSERT INTO users (id, email_index, name, email, phone, password_hash, role, status, account_mac, created_at)
       VALUES (${id}, ${row.email_index}, ${await encryptField('name', id, data.name)}, ${await encryptField('email', id, data.email)},
-        ${await encryptField('phone', id, data.phone)}, ${row.password_hash}, ${row.role}, ${row.status}, ${cipher.sign(accountText(row))})
+        ${await encryptField('phone', id, data.phone)}, ${row.password_hash}, ${row.role}, ${row.status}, ${cipher.sign(accountText(row))},
+        COALESCE(${createdAt?.toISOString() ?? null}::timestamptz, now()))
       ON CONFLICT (email_index) DO NOTHING RETURNING *`;
     return open(created);
   },
@@ -110,13 +114,16 @@ export const UserModel = {
     return open(updated);
   },
 
+  /** The time is stored with the secret, so that an unfinished setup can be continued for a short while. */
   async setTotpSecret(id: string, secret: string) {
-    await sql`UPDATE users SET totp_secret = ${await encryptField('totp_secret', id, secret)} WHERE id = ${id} AND totp_enabled = false`;
+    const value = await encryptField('totp_secret', id, `${secret}:${Date.now()}`);
+    await sql`UPDATE users SET totp_secret = ${value} WHERE id = ${id} AND totp_enabled = false`;
   },
 
   async totpSecret(id: string) {
     const [row] = await sql`SELECT id, totp_secret FROM users WHERE id = ${id}`;
-    return row ? decryptField('totp_secret', row) : undefined;
+    const [secret, createdAt] = ((row && (await decryptField('totp_secret', row))) ?? '').split(':');
+    return { secret, createdAt: Number(createdAt ?? 0) };
   },
 
   /** Marks a one-time code as used. Returns false if it was used already, even by a request at the same moment. */

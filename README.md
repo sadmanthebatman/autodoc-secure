@@ -45,6 +45,8 @@ To deploy on Vercel, import the repository and add the same values under **Envir
 6. Sign in as the administrator, open **Encryption Keys** and rotate a key. All data moves to the new key and stays readable.
 7. As a customer, open `/admin/users`. You are sent away, and the API answers 403.
 
+For a fuller site, sign in as the administrator and open **Sample Data**. One button adds invented customers, garages, mechanics and repairs, and another removes them.
+
 ## Tests
 
 ```bash

@@ -28,6 +28,15 @@ test('one-time codes cannot be reused and expire', () => {
   assert.equal(s.verifyTotp(secret, code, { now: now + 90_000 }), null);
 });
 
+test('a wrong phone clock is recognised during setup', () => {
+  const secret = s.generateTotpSecret();
+  const now = 1_800_000_000_000;
+  for (const minutes of [-90, -2, 3, 360]) {
+    assert.equal(s.clockDifference(secret, totpAt(secret, now / 30_000 + minutes * 2), now), minutes);
+  }
+  assert.equal(s.clockDifference(secret, 'abcdef', now), null);
+});
+
 test('profiles use ECC, posts use RSA, and text round-trips', async () => {
   const { cipher } = await setup();
   const post = 'ব্রেক থেকে শব্দ হচ্ছে 🚗 '.repeat(40);

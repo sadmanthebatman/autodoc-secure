@@ -36,17 +36,20 @@ export function TwoFactorForm({ second, onCancel }: { second: SecondStep; onCanc
           <ol className="list-decimal space-y-1 pl-5">
             <li>Install an authenticator app, such as Google Authenticator.</li>
             <li>Scan this code with the app.</li>
-            <li>Enter the 6 digits that the app shows.</li>
+            <li>
+              Enter the 6 digits of the entry named <strong className="break-all">{second.entry}</strong>.
+            </li>
           </ol>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={second.qrCode} alt="QR code for your authenticator app" className="mx-auto h-48 w-48 rounded-2xl border border-slate-200 bg-white p-2" />
           <p className="text-xs">
-            Cannot scan it? Type this key into the app:
-            <code className="mt-1 block break-all rounded-lg bg-slate-100 p-2 font-mono text-slate-800">{second.secret}</code>
+            On the same device? Press and hold this key to copy it, then choose &quot;Enter a setup key&quot; in the app:
+            <code className="mt-1 block select-all break-all rounded-lg bg-slate-100 p-2 font-mono text-slate-800">{second.secret}</code>
           </p>
+          <p className="text-xs">This key stays the same for 15 minutes, even if the page reloads and you sign in again.</p>
         </div>
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-300">Open your authenticator app and enter the 6-digit code for AutoDoc.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">Open your authenticator app and enter the 6-digit code for <strong className="break-all">{second.account}</strong>.</p>
       )}
 
       {error && (
