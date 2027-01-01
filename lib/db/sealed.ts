@@ -64,14 +64,16 @@ export async function findOne(table: SealedTable, where: Values): Promise<Sealed
 }
 
 /** Returns null when a UNIQUE column already holds the value. */
-export async function insert(table: SealedTable, row: Values, data: Values, id = newId(TABLES[table].prefix)): Promise<SealedRecord | null> {
+export async function insert(
+  table: SealedTable, row: Values, data: Values, id = newId(TABLES[table].prefix), createdAt?: Date
+): Promise<SealedRecord | null> {
   const { cipher } = await security();
   const names = columnsOf(table, row);
   const sealed = cipher.encrypt(TABLES[table].purpose, JSON.stringify(data), context(table, id, row));
   const [stored] = await query(
-    `INSERT INTO ${table} (id, sealed${names.map((name) => `, ${name}`).join('')})
-     VALUES ($1, $2${names.map((_, i) => `, $${i + 3}`).join('')}) ON CONFLICT DO NOTHING RETURNING *`,
-    [id, sealed, ...names.map((name) => row[name])]
+    `INSERT INTO ${table} (id, sealed, created_at${names.map((name) => `, ${name}`).join('')})
+     VALUES ($1, $2, COALESCE($3::timestamptz, now())${names.map((_, i) => `, $${i + 4}`).join('')}) ON CONFLICT DO NOTHING RETURNING *`,
+    [id, sealed, createdAt?.toISOString() ?? null, ...names.map((name) => row[name])]
   );
   return stored ? open(table, stored) : null;
 }
