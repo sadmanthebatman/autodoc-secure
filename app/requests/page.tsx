@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ClipboardList, Car, MapPin, Tag, ChevronRight } from 'lucide-react';
+import { ClipboardList, Car, MapPin, Plus, Tag, ChevronRight } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -13,6 +13,15 @@ import { getRequests } from '@/services';
 import type { ServiceRequest } from '@/lib/types';
 
 import { DoodleBackground } from '@/components/shared/doodle-background';
+
+const NewRequestButton = () => (
+  <Button asChild className="rounded-full bg-[#606BDF] px-6 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#4F59C3]">
+    <Link href="/requests/new">
+      <Plus className="mr-2 h-4 w-4" />
+      New Request
+    </Link>
+  </Button>
+);
 
 export default function RequestsPage() {
   const { user } = useRole();
@@ -47,7 +56,9 @@ export default function RequestsPage() {
         <PageHeader
           title="Service Requests & Quotation Matrix"
           description="Track your active vehicle repair requests, compare garage quotes, and manage service bookings."
-        />
+        >
+          <NewRequestButton />
+        </PageHeader>
 
       {/* Enlarged Tabs Filter Bar Container */}
       <div className="border-b border-slate-200 dark:border-slate-800 pb-1">
@@ -80,6 +91,7 @@ export default function RequestsPage() {
           icon={ClipboardList}
           title="No Repair Requests Found"
           description="Your active vehicle repair requests and received garage bids will appear here."
+          action={<NewRequestButton />}
         />
       ) : (
         <div className="space-y-4">
