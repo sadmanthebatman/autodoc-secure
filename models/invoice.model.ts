@@ -15,12 +15,11 @@ const open = ({ id, createdAt, row, data }: SealedRecord): Invoice => ({
   id, bookingId: row.booking_id, issuedAt: createdAt, ...data, pdfUrl: `/api/bookings/${row.booking_id}/invoice/pdf`,
 } as Invoice);
 
-function content(booking: ServiceBooking, garage: Garage | null, input: InvoiceInput) {
+function content(booking: ServiceBooking, garage: Garage | null, input: InvoiceInput, issued: Date) {
   const items = [{ name: `${booking.serviceType} - Diagnostic & Labor`, costCents: input.laborCostCents }, ...input.parts]
     .map(({ name, costCents }, i) => ({ id: `item-${i + 1}`, description: name, quantity: 1, unitPrice: costCents / 100, total: costCents / 100 }));
   const subtotalCents = input.laborCostCents + input.parts.reduce((sum, part) => sum + part.costCents, 0);
   const taxCents = Math.round(subtotalCents * TAX_RATE);
-  const issued = new Date();
   const expiry = new Date(issued);
   expiry.setMonth(expiry.getMonth() + input.warrantyMonths);
   return {
@@ -38,10 +37,10 @@ export const InvoiceModel = {
   },
 
   /** Issues the invoice, or corrects the one that exists. */
-  async issue(booking: ServiceBooking, garage: Garage | null, input: InvoiceInput): Promise<Invoice> {
-    const data = content(booking, garage, input);
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.id.slice(-8).toUpperCase()}`;
-    const created = await insert('invoices', { booking_id: booking.id }, { ...data, invoiceNumber });
+  async issue(booking: ServiceBooking, garage: Garage | null, input: InvoiceInput, issued = new Date()): Promise<Invoice> {
+    const data = content(booking, garage, input, issued);
+    const invoiceNumber = `INV-${issued.getFullYear()}-${booking.id.slice(-8).toUpperCase()}`;
+    const created = await insert('invoices', { booking_id: booking.id }, { ...data, invoiceNumber }, undefined, issued);
     if (created) return open(created);
     const existing = (await findOne('invoices', { booking_id: booking.id }))!;
     return open((await update('invoices', existing.id, () => ({ data })))!);
