@@ -2,7 +2,17 @@
 
 Vehicle maintenance and repair marketplace, secured for the CSE447 lab project (Fall 2026).
 
-This is a secured version of [AutoDoc](https://github.com/as-aad/AutoDoc), an MIT-licensed project by the contributors below. All encryption algorithms in `lib/security` are written from scratch. The only thing taken from Node.js is `randomBytes`, the operating system's random generator.
+This is a secured version of [AutoDoc](https://github.com/as-aad/AutoDoc), an MIT-licensed project by the original contributors listed below. All encryption algorithms in `lib/security` are written from scratch. The only thing taken from Node.js is `randomBytes`, the operating system's random generator.
+
+## Group members
+
+CSE447, Section 02, Group 04
+
+| Name | Student ID |
+|------|------------|
+| Sadman Sakib Abir | 22299265 |
+| As-aad Chowdhury | 23101396 |
+| Abdulla Noman Alin | 22201807 |
 
 ## Lab requirements
 
@@ -35,16 +45,6 @@ The tables are created at the first sign-in or registration. The administrator i
 
 To deploy on Vercel, import the repository and add the same values under **Environment Variables**.
 
-## Demo for the viva
-
-1. Register a customer and scan the QR code. This shows two-step login.
-2. Add a vehicle, post a repair request, then edit it.
-3. Open the `users` and `service_requests` tables in the database. Everything personal is encrypted.
-4. Change one character of a user's `phone` in the database and reload the page. The app refuses the data.
-5. Change a user's `role` to `admin` in the database. This is refused too, because roles are signed.
-6. Sign in as the administrator, open **Encryption Keys** and rotate a key. All data moves to the new key and stays readable.
-7. As a customer, open `/admin/users`. You are sent away, and the API answers 403.
-
 For a fuller site, sign in as the administrator and open **Sample Data**. One button adds invented customers, garages, mechanics and repairs, and another removes them.
 
 ## Tests
@@ -53,15 +53,6 @@ For a fuller site, sign in as the administrator and open **Sample Data**. One bu
 npm test                 # algorithms compared with OpenSSL and official test vectors
 npm run test:e2e         # all requirements against a running server; use an empty TEST database
 ```
-
-## Questions a teacher may ask
-
-- **Why not ECIES or hybrid encryption?** Both encrypt the data with a symmetric cipher, which is not allowed. Here the message itself becomes curve points or RSA numbers, block by block.
-- **HMAC uses a shared key. Is it symmetric encryption?** No. It hides nothing; it only detects changes. The lab document asks for it by name.
-- **How does login find an encrypted email?** Encrypting the same email twice gives different results, so a separate column holds an HMAC of the email and login searches that.
-- **Why does SHA-1 appear?** Authenticator apps use HMAC-SHA1 (RFC 6238). It is used only for those codes.
-- **What protects the other keys?** The master key, which is only in the server's environment. A stolen database alone reveals nothing.
-- **Why are ids, statuses and dates readable?** The database searches and sorts by them. Ids, owners and statuses are covered by the HMAC, so changing them is detected.
 
 ## Limits
 
