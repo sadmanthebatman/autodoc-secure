@@ -40,6 +40,7 @@ export const NAV_ITEMS: Record<
     { label: 'Garages & Mechanics', href: '/admin/garages', icon: 'Store' },
     { label: 'Users', href: '/admin/users', icon: 'Users' },
     { label: 'Encryption Keys', href: '/admin/security', icon: 'ShieldCheck' },
+    { label: 'Sample Data', href: '/admin/sample-data', icon: 'ClipboardList' },
     { label: 'Profile', href: '/profile', icon: 'UserCircle' },
   ],
 };
